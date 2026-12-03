@@ -9,7 +9,7 @@ The first command you run in a new Terraform project, to set up your working dir
 
 What it does:
 
-- Prepares environment to run other Terraform commands (HOW?)
+- Prepares environment to run other Terraform commands (see below)
 - Downloads the required providers AND modules used in Terraform config files
 - Backend management:
   - Creates a state file
@@ -51,3 +51,7 @@ Terraform uses the `.terraform` directory created during `terraform init` to:
     > E.g.: Linux-specific, not usable for Windows working environment.
 - Deleting it is of no functional consequence: use `terraform init` to recreate it!!!
   > Useful for troubleshooting, huh?
+
+---
+
+`terraform init -upgrade` is what upgrades local provider and module versions to their latest.
