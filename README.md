@@ -177,7 +177,15 @@ More on providers:
 - Providers give Terraform the necessary instructions to communicate with certain platforms
 - Providers are what are responsible for talking to the API for their respective platforms
 
-> Providers are what give Terraform its versatility.
+> **NOTE**:
+> 
+> - Providers are what give Terraform its versatility.
+> - Providers can also offer local utilities, not just platform integrations
+>   > E.g.: `random` (unique names/IDs), `tls` (keys and certs), `external`, `time`.
+>   
+>   > These are not tied to a specific platform!
+>   >
+>   > **Reference**: [Major Release for All HashiCorp Terraform Utility Providers, **www.hashicorp.com/en/blog/major-release-for-all-hashicorp-terraform-utility-providers**](https://www.hashicorp.com/en/blog/major-release-for-all-hashicorp-terraform-utility-providers)
 
 **Resource**:
 
@@ -248,3 +256,36 @@ More on providers:
   > Terraform creates and manages infra, these tools manage what runs on the infra.
 
   # Terraform workflow
+  Official pattern:
+
+  - Write
+    > Describe what infra you want, in your Terraform config files.
+  - Plan
+    > Terraform compares your config to what actually exists and shows what is going to change. In other words, it is a dry run, i.e. preview your changes before actually applying them.
+  - Apply
+    > Terraform now implements changes in infra as per your configs. Note, as discussed in resource referencing, that Terraform is able to sequence resource creation/change as per automatic dependency map created based on resource references.
+
+But in practice, there is an extra step before you can plan or apply anything:
+
+- Write
+- INITIALISE
+  > Before Terraform can do anything with your configs, it must download the required providers. You can run `terraform init` once per project (when you start); it is going to read your config, and identify what you need and download it. It is more of a setup step, but it is required.
+- Plan
+- Apply
+
+## Write
+"Developing config"
+
+=> Create one or more Terraform config files to describe your infra's desired state.
+
+> **NOTE**: Terraform configs are iterative; you can build and refine your configs iteratively. You don't have to get everything up or right the first time around. Terraform is built for evolving infra, not a one-time done and dusted infra setup.
+
+Desired state =>
+
+- Resources (infra components)
+- Properties for the resources
+
+> Terraform ensures real-world infra matches the described desired state.
+
+## Initialise
+[`terraform init`, `terraform-cli-guide.md`](./terraform-cli-guide.md#terraform-init)
