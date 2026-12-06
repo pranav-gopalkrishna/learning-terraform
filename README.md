@@ -292,7 +292,7 @@ Desired state =>
 
 > Terraform ensures real-world infra matches the described desired state.
 
-## Initialise
+## Initialise (not part of the official workflow)
 [`terraform init`, `terraform-cli-guide.md`](./terraform-cli-guide.md#terraform-init)
 
 ## Plan
