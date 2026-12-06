@@ -255,15 +255,20 @@ More on providers:
   > 
   > Terraform creates and manages infra, these tools manage what runs on the infra.
 
-  # Terraform workflow
-  Official pattern:
+# Terraform general info
+- Terraform is smart enough not to display secrets in plaintext in any outputs
+- Terraform state only manages resources config'd using Terraform
+  > Separate manually-created resources are NOT MANAGED by Terraform, because they were never added to the state file to begin with. E.g.: If resource A was config'd previously in Terraform then removed from the config, Terraform manages its deletion, because it was added to the state file before. But if resource A was not config'd ever in Terraform, Terraform does not concern itself with its lifecycle, because it is not present the state file.
 
-  - Write
-    > Describe what infra you want, in your Terraform config files.
-  - Plan
-    > Terraform compares your config to what actually exists and shows what is going to change. In other words, it is a dry run, i.e. preview your changes before actually applying them.
-  - Apply
-    > Terraform now implements changes in infra as per your configs. Note, as discussed in resource referencing, that Terraform is able to sequence resource creation/change as per automatic dependency map created based on resource references.
+# Terraform workflow
+Official pattern:
+
+- Write
+  > Describe what infra you want, in your Terraform config files.
+- Plan
+  > Terraform compares your config to what actually exists and shows what is going to change. In other words, it is a dry run, i.e. preview your changes before actually applying them.
+- Apply
+  > Terraform now implements changes in infra as per your configs. Note, as discussed in resource referencing, that Terraform is able to sequence resource creation/change as per automatic dependency map created based on resource references.
 
 But in practice, there is an extra step before you can plan or apply anything:
 
@@ -289,3 +294,138 @@ Desired state =>
 
 ## Initialise
 [`terraform init`, `terraform-cli-guide.md`](./terraform-cli-guide.md#terraform-init)
+
+## Plan
+Gives clear preview of what is going to happen before you accept and execute. Specifically, it shows the changes Terraform will make to match the IRL infra state to the desired config. It is a dry run that allows you to verify and validate changes before applying them to the IRL infra; nothing gets modified, only previewed.
+
+- `+` => Resource creation
+- `~` => Resource update (in-place)
+- `-` => Resource deletion
+- `-/+` => Destroy then create a replacement
+
+> **NOTE**:
+> 
+> - Terraform plan is NOT a required step; you can move to Terraform apply directly
+> - Terraform plan is the first time Terraform actually reaches out to your cloud provider(s) API(s)
+>   > Assuming you run Terraform plan before Terraform apply.
+> - Terraform apply is not guaranteed to follow the same actions as Terraform plan... <br> ... *unless you use `terraform plan -out=...` to save the plan*
+> - Terraform is smart enough not to display secrets in plaintext in any outputs
+
+Steps performed in Terraform plan:
+
+- Check the current state of the IRL infra
+  > Reaching out through your cloud provider(s) API(s).
+  > 
+  > "Refreshing state...*
+
+Saving a Terraform plan:
+
+- Using the `-out=<output-plan-file>` flag
+  > `<output-plan-file>` must have a `.tfplan` extension.
+- The exact actions taken in the plan will be executed
+- This enables review and approval workflows
+  > Also apply it later with confidence.
+- To apply saved plan: `terraform apply <output-plan-file>`
+
+# **KEY CONCEPT**: Resource graph
+Terraform automatically builds a resource graph (a dependency graph) from your config to determine in which order to create, update, or destroy resources. This ties to ["Resource referencing"](#resource-referencing); resource graph is built using resource references (when one resource references attributes from another resource, Terraform automatically creates a dependency). Key points here:
+
+- Resource order in your `.tf` files does not matter
+- Resource graph is how Terraform achieves parallel execution
+- Foundation for understanding resource dependencies
+  > TO BE DISCUSSED LATER.
+
+> **KEY CONCEPT: Dependency types in Terraform**:
+>
+> - Implicit (automatic): Based on resource referencing
+> - Explicit (manual): Based on explicit reference (using `depends_on`)
+>   > Useful when a dependency is not detectable form resource references alone.
+>   > 
+>   > E.g.: If one VM (e.g. for a web server) depends on an app (e.g. a database) from another VM.
+
+- Terraform processes its resource graph parallely
+  > Parallely executes whatever process nodes' dependencies are satisfied.
+- Terraform by default can manage 10 processes parallely
+  > This can be modified using the `-parallelism=...` flag in `terraform apply`. This is useful for API rate limiting issues and debugging/troubleshooting.
+
+## Apply
+The execution phase of the workflow.
+
+> **NOTE**: By default, `terraform apply` runs a plan first. Also by default, it will prompt you to proceed with the proposed changes. This is bypassed if we pass a saved plan to `terraform apply`, e.g. like `terraform apply myplan.tfplan`.
+
+Key points:
+
+- State locking
+  > Terraform apply locks your state file to prevent concurrent modifications.
+- Incremental state updates
+  > State file is updated after each resource is sucessfully created/modified/destroyed.
+  > 
+  > => You can resume a partial apply from where it left off.
+- No automatic rollback
+  > If a resource fails during apply, Terraform does not roll back previous successful resources.
+- Respects resource dependencies
+
+Ways to run Terraform apply:
+
+- Standard `terraform apply`
+  - Runs a plan
+  - Prompts user to confirm plan
+- `terraform apply myplan.tfplan`
+  - Skips planning and approval
+  - Goes straight to apply
+- `terraform apply -auto-approve`
+  - Runs a plan
+  - Auto-approves the plan (only shows it, does not prompt confirmation)
+
+The `-input=false` flag:
+
+- Prevents any prompts from hanging Terraform apply
+- Useful for automation/CI/CD pipelines
+
+Best practices:
+
+- Before apply:
+  - Always check the plan
+  - Ensure you are in the right directory
+  - Test in non-production
+- During apply
+  - Watch for unexpected changes
+  - Be patient with large applies
+- After apply:
+  - Verify the changes
+  - Commit your config
+  - Document significant changes
+    > In commit message, ideally.
+
+> **NOTE**: Terraform apply also creates/updates the mapping between resource config blocks and IRL resources.
+
+# Destroying resources
+- The default `terraform destroy` destroys all infra managed by Terraform
+  > - It by default prompts the user to confirm + shows destruction plan
+  > - Destruction happens as per resource graph, but in reverse order as apply
+  >   > Thus, it prevents dependency errors during resource deletion.
+  > - Thereby clears the state file
+- `terraform destroy -target=<resource-name>` destroys a targeted resource
+  > - But if it is still in config files, next Terraform apply will try to recreate it
+  > - Note, however, that `terraform destroy` DOES remove this resource from the state file
+- Deleting/commenting out the resource blocks in config files <br> -> Destroys those specific resources when `terraform apply` is run
+
+> **NOTE**:
+> 
+> - Once a resource is destroyed, Terraform removes it from its state file
+>   > Hence no longer manages it.
+> - Destroy operations are irreversible (unless you/cloud providers have backup mechansim)
+
+# Terraform validate
+What it does:
+
+- Checks syntax
+- Checks code structure (e.g. whether blocks are properly organised)
+- Checks if resource references and variable usage are correct
+
+What it does not do:
+
+- Check whether your config will deploy
+- Communicate with providers
+
+> **KEY POINT**: Validate sits right after initialising. YOU MUST initialise the Terraform, because Terraform must have your schemas (info about what attributes are required for each resource type, what data types they should be, etc.) in order to validate, and Terraform initialisation sets up your working directory and downloads the providers and modules along with their schemas.
